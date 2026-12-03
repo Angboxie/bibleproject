@@ -1,0 +1,291 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Every Word</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@500;600&family=DM+Mono:wght@400;500&display=swap" rel="stylesheet" media="print" onload="this.media='all'">
+<style>
+/* Layout idea: the verse is the page. One verse holds the screen at a time and stays where it is
+   while its phrases are shown; a field of coloured particles in three dimensions re-forms behind it.
+   Each thing the text names has one colour, used for both its word and its particles.
+   Black ground, single theme. */
+:root {
+  color-scheme: dark;
+  --black: #000000;
+  --word: #ffffff;        /* the phrase being shown */
+  --word-rest: #8f8f8f;   /* the rest of the verse */
+  --label: #b4b4b4;
+  --rule: #3a3a3a;
+  /* one colour per thing named in the text; js/engine.js holds the matching particle colours */
+  --heaven: #86adff;
+  --earth: #e3a76c;
+  --dark: #9d93ff;
+  --water: #52d8ca;
+  --light: #ffd466;
+  --plant: #84e07a;
+  --creature: #ff9a52;
+  --man: #ffa6c8;
+  --woman: #e296ff;
+  --serpent: #d2f046;
+  --knowtree: #ff6a6e;
+  --lifetree: #b6ffd8;
+  --sword: #ff8a42;
+  --scripture: "Cormorant Garamond", "Iowan Old Style", "Palatino Linotype", Georgia, serif;
+  --label-face: "DM Mono", ui-monospace, "Cascadia Mono", Consolas, monospace;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0;
+  background: var(--black);
+  color: var(--word);
+  font-family: var(--scripture);
+  overflow-x: hidden;
+}
+a { color: inherit; }
+button { font: inherit; color: inherit; background: none; border: 0; padding: 0; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--word); outline-offset: 3px; }
+
+#field { position: fixed; inset: 0; width: 100%; height: 100%; display: block; z-index: 0; }
+
+/* ---------- top bar ---------- */
+.top {
+  position: fixed; inset: 0 0 auto 0; z-index: 3;
+  display: flex; justify-content: space-between; align-items: flex-start;
+  padding: 20px 28px;
+  font-family: var(--label-face);
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--label);
+  pointer-events: none;
+}
+.top > * { pointer-events: auto; }
+.brand { color: var(--word); text-decoration: none; font-weight: 500; }
+#where { margin: 3px 0 0; min-height: 1.2em; }
+.pill {
+  padding: 9px 16px;
+  border: 1px solid var(--rule);
+  border-radius: 999px;
+  background: rgba(0,0,0,.6);
+  font-family: var(--label-face);
+  font-size: 0.74rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--word);
+}
+.pill:hover { border-color: var(--word); }
+.pill:disabled { color: var(--label); border-color: var(--rule); cursor: default; }
+
+/* ---------- opening screen ---------- */
+main { position: relative; z-index: 2; }
+/* each phrase holds for 70% of a screen; the last screen is the verse leaving */
+.verse { height: calc(var(--beats) * 70vh + 100vh); height: calc(var(--beats) * 70svh + 100svh); }
+.hold { position: sticky; top: 0; height: 100vh; height: 100svh; overflow: hidden; }
+.cover {
+  position: absolute; inset: 0;
+  display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 22px;
+  padding: 90px 24px 60px;
+  text-align: center;
+}
+.cover h1 {
+  margin: 0;
+  font-size: clamp(3.6rem, 12vw, 10rem);
+  font-weight: 500;
+  line-height: 0.9;
+  letter-spacing: -0.035em;
+  text-shadow: 0 0 40px #000, 0 0 12px #000;
+}
+.cover .what { margin: 0; max-width: 27em; font-size: clamp(1.15rem, 1.9vw, 1.5rem); line-height: 1.3; color: #d6d6d6; text-shadow: 0 0 14px #000; }
+.cover .scope { margin: 0; font-family: var(--label-face); font-size: 0.78rem; letter-spacing: 0.08em; text-transform: uppercase; color: var(--label); }
+
+/* ---------- verse ---------- */
+/* The verse block: left, right or centre, always on the middle line. */
+.block {
+  position: absolute; top: 50%;
+  width: max-content;
+  max-width: min(42vw, 34rem);
+  isolation: isolate;
+}
+.block.at-L { left: 6%; transform: translateY(-50%); }
+.block.at-R { right: 6%; transform: translateY(-50%); }
+.block.at-C { left: 50%; transform: translate(-50%, -50%); text-align: center; max-width: min(74vw, 44rem); }
+/* A soft pool of black behind the words, so the text always reads first. */
+.block::before {
+  content: ""; position: absolute; z-index: -1;
+  inset: -56px -72px;
+  background: radial-gradient(closest-side, rgba(0,0,0,.94) 0%, rgba(0,0,0,.84) 58%, rgba(0,0,0,0) 100%);
+}
+.ref {
+  margin: 0 0 16px;
+  font-family: var(--label-face);
+  font-size: 0.8rem;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--label);
+}
+.text {
+  margin: 0;
+  font-size: clamp(1.9rem, 3.4vw, 3.1rem);
+  font-weight: 500;
+  line-height: 1.16;
+  letter-spacing: -0.005em;
+  text-shadow: 0 0 18px #000, 0 0 6px #000;
+}
+.block.mid .text { font-size: clamp(1.6rem, 2.6vw, 2.35rem); line-height: 1.2; }
+.block.long .text { font-size: clamp(1.35rem, 2.05vw, 1.85rem); line-height: 1.24; }
+.ph { color: var(--word); transition: color .6s ease; }
+.ph b { font-weight: 600; color: var(--c); transition: color .6s ease; }
+.ph.rest, .ph.rest b { color: var(--word-rest); }
+.heaven { --c: var(--heaven); }   .earth { --c: var(--earth); }       .dark { --c: var(--dark); }
+.water { --c: var(--water); }     .light { --c: var(--light); }       .plant { --c: var(--plant); }
+.creature { --c: var(--creature); } .man { --c: var(--man); } .woman { --c: var(--woman); }         .serpent { --c: var(--serpent); }
+.knowtree { --c: var(--knowtree); } .lifetree { --c: var(--lifetree); } .sword { --c: var(--sword); }
+
+.failed { position: fixed; inset: auto 24px 24px; z-index: 4; margin: 0 auto; max-width: 36em; padding: 16px 20px; background: #000; border: 1px solid var(--rule); font-size: 1.15rem; line-height: 1.4; }
+
+.source {
+  position: relative; z-index: 2;
+  padding: 0 28px 24px;
+  margin-top: -58px;
+  font-family: var(--label-face);
+  font-size: 0.74rem;
+  letter-spacing: 0.04em;
+  color: var(--label);
+}
+.source p { margin: 0; max-width: 46em; }
+
+/* ---------- menu ---------- */
+.menu {
+  position: fixed; inset: 0; z-index: 5;
+  display: flex; flex-direction: column;
+  background: rgba(0,0,0,.93);
+  overflow-y: auto;
+}
+.menu-head { display: flex; justify-content: space-between; align-items: center; padding: 20px 28px; }
+.menu-head .name { font-size: 1.9rem; line-height: 1; letter-spacing: -0.02em; }
+.menu-body {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: 40px 64px;
+  width: 100%; max-width: 1120px; margin: 0 auto;
+  padding: 24px 28px 48px;
+}
+.menu h2 {
+  margin: 0 0 18px;
+  padding-bottom: 10px;
+  border-bottom: 1px solid var(--rule);
+  font-family: var(--label-face);
+  font-size: 0.74rem;
+  font-weight: 400;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  color: var(--label);
+}
+.chapter { display: grid; grid-template-columns: 7.5rem minmax(0, 1fr); gap: 8px 16px; align-items: start; margin-bottom: 22px; }
+.chapter h3 { margin: 6px 0 0; font-size: 1.5rem; font-weight: 500; line-height: 1; }
+.grid { display: flex; flex-wrap: wrap; gap: 4px; }
+.grid button {
+  width: 36px; height: 36px;
+  border: 1px solid transparent; border-radius: 4px;
+  font-family: var(--label-face); font-size: 0.8rem; font-variant-numeric: tabular-nums;
+  color: var(--label);
+}
+.grid button:hover { color: var(--word); border-color: var(--rule); }
+.grid button[aria-current="true"] { color: #000; background: var(--word); }
+.key { list-style: none; margin: 0; padding: 0; display: grid; gap: 11px; font-size: 1.2rem; line-height: 1.15; }
+.key li { display: grid; grid-template-columns: 14px minmax(0, 1fr); gap: 12px; align-items: baseline; }
+.key i { width: 12px; height: 12px; border-radius: 50%; background: var(--c); transform: translateY(1px); }
+.menu-foot { margin: 28px 0 0; font-family: var(--label-face); font-size: 0.74rem; letter-spacing: 0.04em; line-height: 1.6; color: var(--label); }
+
+@media (max-width: 820px) {
+  .top { padding: 14px 16px; }
+  .block, .block.at-L, .block.at-R, .block.at-C {
+    left: 18px; right: auto; top: auto; bottom: 9%;
+    transform: none; text-align: left;
+    max-width: calc(100vw - 36px);
+  }
+  .block::before { inset: -44px -30px -60px; }
+  .text { font-size: clamp(1.55rem, 6vw, 2.1rem); }
+  .block.mid .text { font-size: clamp(1.3rem, 5vw, 1.75rem); }
+  .block.long .text { font-size: clamp(1.12rem, 4.3vw, 1.45rem); }
+  .source { padding: 0 18px 16px; }
+  .menu-head { padding: 14px 16px; }
+  .menu-body { grid-template-columns: 1fr; padding: 16px 16px 40px; }
+  .chapter { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ph, .ph b { transition: none; }
+}
+</style>
+</head>
+<body>
+
+<canvas id="field" aria-hidden="true"></canvas>
+
+<header class="top">
+  <div>
+    <a class="brand" id="brand" href="#home">Every Word</a>
+    <p id="where"></p>
+  </div>
+  <button class="pill" id="menu-open" type="button" aria-haspopup="dialog" aria-expanded="false">Menu</button>
+</header>
+
+<main>
+  <section class="verse" id="home" style="--beats:1">
+    <div class="hold">
+      <div class="cover">
+        <h1>Every Word</h1>
+        <p class="what">The Bible shown verse by verse. Each thing the text names has a colour, shared by its word and its picture.</p>
+        <p class="scope">Genesis 1&ndash;3 &middot; <span class="translation">King James Version</span></p>
+        <button class="pill" id="begin" type="button" disabled>Loading</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<footer class="source">
+  <p>Scripture: Genesis 1&ndash;3, <span class="translation">King James Version</span>. Every verse is given in full, word for word.</p>
+</footer>
+
+<div class="menu" id="menu" role="dialog" aria-modal="true" aria-label="Menu" hidden>
+  <div class="menu-head">
+    <span class="name">Every Word</span>
+    <button class="pill" id="menu-close" type="button">Close</button>
+  </div>
+  <div class="menu-body">
+    <section>
+      <h2>Go to a verse</h2>
+      <div id="menu-chapters"></div>
+      <button class="pill" id="menu-home" type="button">Opening screen</button>
+    </section>
+    <section>
+      <h2>What the colours mean</h2>
+      <ul class="key">
+        <li><i class="heaven"></i>heaven, the firmament</li>
+        <li><i class="earth"></i>earth, dry land, ground, dust</li>
+        <li><i class="dark"></i>darkness, night, evening</li>
+        <li><i class="water"></i>the deep, waters, seas, rivers, mist</li>
+        <li><i class="light"></i>light, day, morning</li>
+        <li><i class="plant"></i>grass, herbs, trees, fruit, the garden</li>
+        <li><i class="creature"></i>fish, fowl, cattle, beasts</li>
+        <li><i class="man"></i>man</li>
+        <li><i class="woman"></i>woman</li>
+        <li><i class="serpent"></i>the serpent</li>
+        <li><i class="knowtree"></i>the tree of the knowledge of good and evil</li>
+        <li><i class="lifetree"></i>the tree of life</li>
+        <li><i class="sword"></i>the flaming sword</li>
+      </ul>
+      <p class="menu-foot">Scripture: <span class="translation">King James Version</span>, given in full and word for word. The colours only mark which word a picture belongs to; the text gives these things no colour.</p>
+    </section>
+  </div>
+</div>
+
+<script src="js/engine.js"></script>
+<script src="passages/genesis-1-3.js"></script>
+</body>
+</html>
